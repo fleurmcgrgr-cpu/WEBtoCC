@@ -161,6 +161,7 @@
     <li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
     <li>Generate it and paste it below.</li>
   </ol>
+  <p class="note"><b>Easier option:</b> a <a href="https://github.com/settings/tokens/new?scopes=public_repo&description=WEBtoCC" target="_blank" rel="noopener">classic token</a> with just the <b>public_repo</b> box ticked also works (that link pre-ticks it).</p>
   <input id="tokenInput" type="password" placeholder="github_pat_..." autocomplete="off">
   <p class="note">The key stays in this browser only (localStorage) and is only ever sent to api.github.com.</p>
   <div class="row">
@@ -283,8 +284,12 @@ async function save() {
     if (sha) body.sha = sha;
     const r = await fetch(API + DIR + "/" + name + ".lua", { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
-      const msg = r.status === 401 ? "GitHub key is wrong or expired" : r.status === 403 || r.status === 404 ? "Key can't write to WEBtoCC (check Contents: Read and write)" : "HTTP " + r.status;
-      throw new Error(msg);
+      let gh = ""; try { gh = (await r.json()).message || ""; } catch {}
+      const hint = r.status === 401 ? "Key is wrong or expired"
+        : r.status === 403 || r.status === 404 ? "Key can't write to WEBtoCC — see GitHub key help"
+        : "Save failed";
+      console.warn("GitHub said:", r.status, gh);
+      throw new Error(`${hint} (${r.status}${gh ? ": " + gh : ""})`);
     }
     const j = await r.json();
     shaCache[name] = j.content.sha;
