@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WEBtoCC — write Lua, run it in ComputerCraft</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/lua/lua.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<style>
+  :root {
+    --bg: #111111;
+    --panel: #1b1b1b;
+    --panel2: #242424;
+    --border: #333;
+    --text: #f0f0f0;
+    --dim: #8a8a8a;
+    --gold: #e5c36b;     /* advanced computer trim */
+    --lime: #7fcc19;     /* CC colours.lime */
+    --cyan: #4c99b2;     /* CC colours.cyan */
+    --red: #cc4c4c;      /* CC colours.red */
+    --yellow: #dede6c;   /* CC colours.yellow */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 14px; }
+  button, input { font: inherit; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px;
+    border-bottom: 3px solid var(--gold); background: #0b0b0b; }
+  .logo { font-family: "VT323", monospace; font-size: 34px; line-height: 1; color: var(--gold); letter-spacing: 1px; }
+  .logo span { color: var(--lime); }
+  .tag { color: var(--dim); font-size: 13px; }
+  header .spacer { flex: 1; }
+
+  .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 12px; cursor: pointer; border-radius: 3px; }
+  .btn:hover { border-color: var(--gold); }
+  .btn.primary { background: var(--gold); color: #111; border-color: var(--gold); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.danger:hover { border-color: var(--red); color: var(--red); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  main { display: grid; grid-template-columns: 250px 1fr; height: calc(100% - 62px); }
+
+  aside { border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside h2 { font-family: "VT323", monospace; font-weight: normal; font-size: 22px; margin: 0;
+    padding: 12px 14px 6px; color: var(--cyan); display: flex; justify-content: space-between; align-items: center; }
+  aside h2 button { font-size: 13px; padding: 3px 8px; }
+  #scriptList { list-style: none; margin: 0; padding: 4px 6px; overflow-y: auto; flex: 1; }
+  #scriptList li { padding: 6px 9px; cursor: pointer; border-radius: 3px; display: flex; justify-content: space-between; }
+  #scriptList li:hover { background: var(--panel2); }
+  #scriptList li.active { background: #2e2a1d; color: var(--gold); }
+  #scriptList li small { color: var(--dim); }
+  #scriptList .empty { color: var(--dim); cursor: default; font-size: 13px; line-height: 1.5; }
+
+  .install { border-top: 1px solid var(--border); padding: 12px 14px; font-size: 12px; color: var(--dim); }
+  .install b { color: var(--text); font-weight: 600; }
+
+  .cmd { display: flex; align-items: stretch; margin-top: 6px; background: #000; border: 1px solid var(--border); border-radius: 3px; }
+  .cmd code { flex: 1; padding: 7px 8px; color: var(--lime); font-size: 12px; word-break: break-all; }
+  .cmd button { border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--dim); cursor: pointer; padding: 0 9px; }
+  .cmd button:hover { color: var(--gold); }
+
+  section.editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .name { display: flex; align-items: center; background: #000; border: 1px solid var(--border); border-radius: 3px; }
+  .name label { color: var(--dim); padding: 0 8px; }
+  .name input { background: transparent; border: 0; color: var(--text); padding: 7px 8px 7px 0; width: 190px; outline: none; }
+  .name .ext { color: var(--dim); padding-right: 8px; }
+  .toolbar .spacer { flex: 1; }
+
+  .CodeMirror { flex: 1; height: auto; font-family: "JetBrains Mono", monospace; font-size: 14px;
+    background: #0d0d0d; color: #f0f0f0; }
+  .CodeMirror-gutters { background: #0d0d0d; border-right: 1px solid var(--border); }
+  .CodeMirror-linenumber { color: #555; }
+  .CodeMirror-cursor { border-left: 2px solid var(--gold); }
+  .CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: #3a3420 !important; }
+  .cm-keyword { color: #e5c36b; } .cm-string { color: #7fcc19; } .cm-comment { color: #6b6b6b; font-style: italic; }
+  .cm-number { color: #f2b233; } .cm-builtin { color: #4c99b2; } .cm-variable-2 { color: #99b2f2; }
+  .cm-operator { color: #e57fd8; } .CodeMirror-matchingbracket { color: #fff !important; background: #444; }
+
+  .result { padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel); display: none; }
+  .result.show { display: block; }
+  .result p { margin: 0 0 4px; color: var(--dim); font-size: 13px; }
+
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #000; border: 1px solid var(--gold); padding: 10px 16px; border-radius: 3px; transition: transform .2s; z-index: 50; }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  #toast.err { border-color: var(--red); color: var(--red); }
+
+  dialog { background: var(--panel); color: var(--text); border: 2px solid var(--gold); border-radius: 4px; max-width: 560px; padding: 20px 22px; }
+  dialog::backdrop { background: rgba(0,0,0,.7); }
+  dialog h3 { font-family: "VT323", monospace; font-weight: normal; font-size: 28px; margin: 0 0 10px; color: var(--gold); }
+  dialog ol { padding-left: 20px; line-height: 1.6; color: #ccc; font-size: 13px; }
+  dialog a { color: var(--cyan); }
+  dialog input { width: 100%; background: #000; border: 1px solid var(--border); color: var(--text); padding: 8px; border-radius: 3px; margin: 6px 0 4px; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  dialog .note { font-size: 12px; color: var(--dim); }
+
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 6px; }
+  .status-dot.on { background: var(--lime); }
+
+  body.party header { animation: rainbow 1s linear infinite; }
+  @keyframes rainbow { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 180px 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--border); }
+    .install { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">WEB<span>to</span>CC</div>
+  <div class="tag">write Lua here &rarr; run it in ComputerCraft</div>
+  <div class="spacer"></div>
+  <button class="btn" id="settingsBtn"><span class="status-dot" id="tokenDot"></span>GitHub key</button>
+</header>
+
+<main>
+  <aside>
+    <h2>Scripts <button class="btn" id="refreshBtn" title="Refresh list">&#x21bb;</button></h2>
+    <ul id="scriptList"><li class="empty">Loading…</li></ul>
+    <div class="install">
+      <b>1. Install once</b> (in a CC computer):
+      <div class="cmd"><code id="installCmd"></code><button data-copy="installCmd">copy</button></div>
+      <div style="margin-top:10px"><b>2. Then</b> <code style="color:var(--lime)">webtocc list</code>,
+      <code style="color:var(--lime)">webtocc run &lt;name&gt;</code></div>
+    </div>
+  </aside>
+
+  <section class="editor">
+    <div class="toolbar">
+      <button class="btn" id="newBtn">+ New</button>
+      <div class="name"><label for="nameInput">name</label><input id="nameInput" value="hello" spellcheck="false" autocomplete="off"><span class="ext">.lua</span></div>
+      <button class="btn primary" id="saveBtn">Send to CC</button>
+      <div class="spacer"></div>
+      <button class="btn" id="copyBtn">Copy</button>
+      <button class="btn" id="downloadBtn">Download .lua</button>
+      <button class="btn danger" id="deleteBtn">Delete</button>
+    </div>
+    <textarea id="code"></textarea>
+    <div class="result" id="result">
+      <p>Saved! Type this on your ComputerCraft computer:</p>
+      <div class="cmd"><code id="runCmd"></code><button data-copy="runCmd">copy</button></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <h3>Connect your GitHub key</h3>
+  <p class="note">Scripts are saved into the <b>scripts/</b> folder of the WEBtoCC repo, so the site needs a key that can write to it. You only do this once per browser.</p>
+  <ol>
+    <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>.</li>
+    <li>Repository access: <b>Only select repositories</b> → <b>WEBtoCC</b>.</li>
+    <li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+    <li>Generate it and paste it below.</li>
+  </ol>
+  <input id="tokenInput" type="password" placeholder="github_pat_..." autocomplete="off">
+  <p class="note">The key stays in this browser only (localStorage) and is only ever sent to api.github.com.</p>
+  <div class="row">
+    <button class="btn danger" id="forgetBtn">Forget key</button>
+    <button class="btn" id="closeSettings">Cancel</button>
+    <button class="btn primary" id="saveToken">Save</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+const OWNER = "fleurmcgrgr-cpu", REPO = "WEBtoCC", BRANCH = "main", DIR = "scripts";
+const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
+const $ = id => document.getElementById(id);
+
+const STARTER = `-- Welcome to WEBtoCC!
+-- Write your script here, press "Send to CC",
+-- then type  webtocc run hello  in ComputerCraft.
+
+term.clear()
+term.setCursorPos(1, 1)
+
+if term.isColour() then term.setTextColour(colours.yellow) end
+print("Hello from the web!")
+term.setTextColour(colours.white)
+
+print("This computer is #" .. os.getComputerID())
+print("Day " .. os.day() .. ", time " .. textutils.formatTime(os.time()))
+`;
+
+const editor = CodeMirror.fromTextArea($("code"), {
+  mode: "lua", lineNumbers: true, indentUnit: 2, tabSize: 2,
+  matchBrackets: true, lineWrapping: false,
+  extraKeys: { "Ctrl-S": () => save(), "Cmd-S": () => save() }
+});
+editor.setValue(STARTER);
+
+// ---------- helpers ----------
+let store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+              set(k,v){ try { localStorage.setItem(k,v); } catch {} },
+              del(k){ try { localStorage.removeItem(k); } catch {} } };
+let token = store.get("webtocc_token") || "";
+let shaCache = {};       // name -> sha (needed by GitHub to update/delete)
+let current = null;      // name of the script loaded from the repo
+
+function toast(msg, err) {
+  const t = $("toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", 2600);
+}
+function headers(raw) {
+  const h = { "Accept": raw ? "application/vnd.github.raw" : "application/vnd.github+json" };
+  if (token) h["Authorization"] = "Bearer " + token;
+  return h;
+}
+const b64encode = s => { const b = new TextEncoder().encode(s); let bin = ""; b.forEach(x => bin += String.fromCharCode(x)); return btoa(bin); };
+const cleanName = s => s.trim().replace(/\.lua$/i, "");
+const validName = s => /^[A-Za-z0-9_-]{1,60}$/.test(s);
+function updateDot() { $("tokenDot").classList.toggle("on", !!token); }
+updateDot();
+
+$("installCmd").textContent = `wget https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/webtocc.lua webtocc`;
+
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
+  navigator.clipboard.writeText($(b.dataset.copy).textContent).then(() => toast("Copied!"));
+});
+
+// ---------- list ----------
+async function loadList() {
+  const ul = $("scriptList");
+  try {
+    const r = await fetch(API + DIR + "?ref=" + BRANCH + "&t=" + Date.now(), { headers: headers(), cache: "no-store" });
+    if (r.status === 404) { ul.innerHTML = `<li class="empty">No scripts yet.<br>Write one and hit <b>Send to CC</b>!</li>`; shaCache = {}; return; }
+    if (!r.ok) throw new Error(r.status === 403 ? "GitHub rate limit — add your key to raise it" : "HTTP " + r.status);
+    const items = (await r.json()).filter(i => i.type === "file" && i.name.endsWith(".lua"));
+    shaCache = {};
+    ul.innerHTML = "";
+    if (!items.length) { ul.innerHTML = `<li class="empty">No scripts yet.</li>`; return; }
+    items.sort((a,b) => a.name.localeCompare(b.name)).forEach(i => {
+      const name = cleanName(i.name);
+      shaCache[name] = i.sha;
+      const li = document.createElement("li");
+      li.innerHTML = `<span></span><small>${i.size}b</small>`;
+      li.firstChild.textContent = name;
+      li.dataset.name = name;
+      if (name === current) li.classList.add("active");
+      li.onclick = () => openScript(name);
+      ul.appendChild(li);
+    });
+  } catch (e) {
+    ul.innerHTML = `<li class="empty">Couldn't load: ${e.message}</li>`;
+  }
+}
+
+async function openScript(name) {
+  try {
+    const r = await fetch(API + DIR + "/" + name + ".lua?ref=" + BRANCH + "&t=" + Date.now(), { headers: headers(true), cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    editor.setValue(await r.text());
+    $("nameInput").value = name;
+    current = name;
+    document.querySelectorAll("#scriptList li").forEach(li => li.classList.toggle("active", li.dataset.name === name));
+    showRun(name);
+  } catch (e) { toast("Couldn't open: " + e.message, true); }
+}
+
+// ---------- save / delete ----------
+async function save() {
+  const name = cleanName($("nameInput").value);
+  if (!validName(name)) return toast("Name: letters, numbers, - and _ only", true);
+  if (!token) { $("settings").showModal(); return toast("Add your GitHub key first", true); }
+  $("saveBtn").disabled = true; $("saveBtn").textContent = "Sending…";
+  try {
+    // get the latest sha in case the file exists
+    let sha = shaCache[name];
+    const head = await fetch(API + DIR + "/" + name + ".lua?ref=" + BRANCH + "&t=" + Date.now(), { headers: headers(), cache: "no-store" });
+    if (head.ok) sha = (await head.json()).sha; else if (head.status === 404) sha = undefined;
+
+    const body = { message: (sha ? "Update " : "Add ") + name + ".lua from WEBtoCC", content: b64encode(editor.getValue()), branch: BRANCH };
+    if (sha) body.sha = sha;
+    const r = await fetch(API + DIR + "/" + name + ".lua", { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) {
+      const msg = r.status === 401 ? "GitHub key is wrong or expired" : r.status === 403 || r.status === 404 ? "Key can't write to WEBtoCC (check Contents: Read and write)" : "HTTP " + r.status;
+      throw new Error(msg);
+    }
+    const j = await r.json();
+    shaCache[name] = j.content.sha;
+    current = name;
+    showRun(name);
+    toast("Sent! Run it in CC ✔");
+    loadList();
+  } catch (e) { toast(e.message, true); }
+  finally { $("saveBtn").disabled = false; $("saveBtn").textContent = "Send to CC"; }
+}
+
+async function del() {
+  const name = cleanName($("nameInput").value);
+  if (!shaCache[name]) return toast("That script isn't on the site yet", true);
+  if (!token) { $("settings").showModal(); return; }
+  if (!confirm(`Delete "${name}" from WEBtoCC? Computers that already downloaded it keep their copy.`)) return;
+  try {
+    const r = await fetch(API + DIR + "/" + name + ".lua", { method: "DELETE", headers: { ...headers(), "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Delete " + name + ".lua", sha: shaCache[name], branch: BRANCH }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    delete shaCache[name]; current = null;
+    $("result").classList.remove("show");
+    toast("Deleted " + name);
+    loadList();
+  } catch (e) { toast("Delete failed: " + e.message, true); }
+}
+
+function showRun(name) {
+  $("runCmd").textContent = "webtocc run " + name;
+  $("result").classList.add("show");
+}
+
+// ---------- buttons ----------
+$("saveBtn").onclick = save;
+$("deleteBtn").onclick = del;
+$("refreshBtn").onclick = loadList;
+$("newBtn").onclick = () => {
+  current = null; editor.setValue("-- new script\n\n"); $("nameInput").value = "";
+  $("nameInput").focus(); $("result").classList.remove("show");
+  document.querySelectorAll("#scriptList li").forEach(li => li.classList.remove("active"));
+};
+$("copyBtn").onclick = () => navigator.clipboard.writeText(editor.getValue()).then(() => toast("Script copied"));
+$("downloadBtn").onclick = () => {
+  const name = cleanName($("nameInput").value) || "script";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([editor.getValue()], { type: "text/plain" }));
+  a.download = name + ".lua"; a.click(); URL.revokeObjectURL(a.href);
+};
+
+$("settingsBtn").onclick = () => { $("tokenInput").value = token; $("settings").showModal(); };
+$("closeSettings").onclick = () => $("settings").close();
+$("saveToken").onclick = () => {
+  token = $("tokenInput").value.trim(); store.set("webtocc_token", token);
+  updateDot(); $("settings").close(); toast(token ? "Key saved" : "No key set"); loadList();
+};
+$("forgetBtn").onclick = () => { token = ""; store.del("webtocc_token"); updateDot(); $("settings").close(); toast("Key forgotten"); };
+
+// ---------- ↑ ↑ ↓ ↓ ← → ← → B A ----------
+const KONAMI = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown","ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
+let kpos = 0;
+document.addEventListener("keydown", e => {
+  if (editor.hasFocus()) return;
+  kpos = (e.key === KONAMI[kpos] || e.key.toLowerCase() === KONAMI[kpos]) ? kpos + 1 : (e.key === KONAMI[0] ? 1 : 0);
+  if (kpos === KONAMI.length) {
+    kpos = 0;
+    document.body.classList.add("party");
+    setTimeout(() => document.body.classList.remove("party"), 6000);
+    current = null;
+    $("nameInput").value = "turtle_disco";
+    editor.setValue(`-- 🐢 secret unlocked: turtle_disco
+-- Put this on a turtle and press "Send to CC". Then: webtocc run turtle_disco
+
+local moves = { turtle.turnLeft, turtle.turnRight, turtle.up, turtle.down }
+print("Turtle disco! Hold Ctrl+T to stop.")
+
+while true do
+  local move = moves[math.random(#moves)]
+  move()
+  if turtle.getItemCount(1) > 0 then turtle.placeDown() end
+  if peripheral.find("speaker") then
+    peripheral.find("speaker").playNote("bell", 1, math.random(0, 24))
+  end
+  sleep(0.25)
+  if move == turtle.up then turtle.down() elseif move == turtle.down then turtle.up() end
+end
+`);
+    toast("🐢 turtle_disco unlocked!");
+  }
+});
+
+loadList();
+</script>
+</body>
+</html>
